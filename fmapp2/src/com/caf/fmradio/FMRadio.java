@@ -197,6 +197,8 @@ public class FMRadio extends Activity
 
    /* Button Resources */
    private ImageView mOnOffButton;
+   private ImageView mMuteButton;
+   private ImageView mSpeakerButton;
    /* Button to navigate Preset pages */
    private ImageButton mPresetPageButton;
    /* 6 Preset Buttons */
@@ -327,6 +329,16 @@ public class FMRadio extends Activity
 
       mAnimation = AnimationUtils.loadAnimation(this,
                                                 R.anim.preset_select);
+
+      mMuteButton = (ImageView)findViewById(R.id.btn_silent);
+      if (mMuteButton != null) {
+          mMuteButton.setOnClickListener(mMuteModeClickListener);
+      }
+
+      mSpeakerButton = (ImageView)findViewById(R.id.btn_speaker_earphone);
+      if (mSpeakerButton != null) {
+          mSpeakerButton.setOnClickListener(mSpeakerClickListener);
+      }
 
       mOnOffButton = (ImageView)findViewById(R.id.btn_onoff);
       if (mOnOffButton != null) {
@@ -794,6 +806,27 @@ public class FMRadio extends Activity
           break;
       }
       return super.onOptionsItemSelected(item);
+   }
+
+   private void enableSpeaker() {
+       //This method with toggle Speaker phone based on existing state .
+       boolean bSpeakerPhoneOn = isSpeakerEnabled();
+       if(mService != null) {
+           try {
+               if (bSpeakerPhoneOn) {  // as Speaker is already on turn it off.
+                   mService.enableSpeaker(false);
+                   Log.d(LOGTAG, "Speaker phone is  turned off");
+                   mSpeakerButton.setImageResource(R.drawable.btn_earphone);
+               }else { // as Speaker is off turn it on.
+                   mService.enableSpeaker(true);
+                   Log.d(LOGTAG, "Speaker phone is turned on");
+                   mSpeakerButton.setImageResource(R.drawable.btn_speaker);
+               }
+               invalidateOptionsMenu();
+           }catch (RemoteException e) {
+               e.printStackTrace();
+           }
+       }
    }
 
    private static final int RECORDTIMER_EXPIRED = 0x1003;
@@ -1502,6 +1535,54 @@ public class FMRadio extends Activity
         }
    };
 
+    private View.OnClickListener mSpeakerClickListener =
+        new View.OnClickListener() {
+          @Override
+          public void onClick(View v) {
+             mSpeakerButton.setClickable(false);
+             mSpeakerButton.setOnClickListener(null);
+             mHandler.removeCallbacks(mEnableRadioTask);
+             mHandler.postDelayed(mEnableSpeakerTask, 0);
+          }
+    };
+
+   private Runnable mEnableSpeakerTask = new Runnable() {
+     public void run() {
+       enableSpeaker();
+       mSpeakerButton.setClickable(true);
+       mSpeakerButton.setOnClickListener(mSpeakerClickListener);
+     }
+   };
+
+   private View.OnClickListener mMuteModeClickListener =
+      new View.OnClickListener() {
+        public void onClick(View v) {
+           boolean bStatus = false;
+           if (mService != null) {
+              try {
+               if (true == isMuted()) {
+                   bStatus = mService.unMute();
+               }else {
+                   bStatus = mService.mute();
+               }
+               if (bStatus) {
+                   setMuteModeButtonImage(true);
+                   v.startAnimation(mAnimation);
+               }else {
+                   mCommandFailed = CMD_MUTE;
+                   if(isCallActive()) {
+                      showDialog(DIALOG_CMD_FAILED_CALL_ON);
+                   }else {
+                      showDialog(DIALOG_CMD_FAILED);
+                   }
+               }
+              }catch (RemoteException e) {
+                e.printStackTrace();
+              }
+           }
+      }
+   };
+
    private View.OnClickListener mRecordButtonListener =
       new View.OnClickListener() {
         public void onClick(View v) {
@@ -1556,6 +1637,22 @@ public class FMRadio extends Activity
          mOnOffButton.setEnabled(true);
       }else {
          mOnOffButton.setEnabled(false);
+      }
+   }
+
+   private void setMuteModeButtonImage(boolean notify) {
+      String fmMutedString;
+      if (isMuted() == true) {
+         mMuteButton.setImageResource(R.drawable.ic_silent_mode);
+         fmMutedString = "FM Radio Muted";
+      }else {
+         /* Find a icon for Stations */
+         mMuteButton.setImageResource(R.drawable.ic_silent_mode_off);
+         fmMutedString = "FM Radio Playing";
+      }
+      if (notify) {
+         //Toast.makeText(this, fmMutedString, Toast.LENGTH_SHORT).show();
+         Log.d(LOGTAG, fmMutedString);
       }
    }
 
@@ -1841,6 +1938,10 @@ public class FMRadio extends Activity
    }
 
    private void enableRadioOnOffUI(boolean bEnable) {
+      if (mMuteButton != null) {
+          mMuteButton.setEnabled(bEnable);
+          setMuteModeButtonImage(false);
+      }
       if (bEnable) {
          mFmSeeker.setVisibility(View.VISIBLE);
          if (mRadioTextScroller != null) {
@@ -1977,6 +2078,18 @@ public class FMRadio extends Activity
       if (mPresetPageButton != null) {
          mPresetPageButton.setEnabled(bEnable &&
                                    (FmSharedPreferences.getListStationCount() >= MAX_PRESETS_PER_PAGE));
+      }
+      if(mSpeakerButton != null) {
+        mSpeakerButton.setEnabled(bEnable);
+        if (bEnable) {
+            if(isSpeakerEnabled()) {
+               mSpeakerButton.setImageResource(R.drawable.btn_speaker);
+            }else {
+               mSpeakerButton.setImageResource(R.drawable.btn_earphone);
+            }
+        }else{
+            mSpeakerButton.setImageResource(R.drawable.btn_earphone);
+        }
       }
    }
 
@@ -2183,8 +2296,10 @@ public class FMRadio extends Activity
       Log.d(LOGTAG, "A2DPConnectionState with: " + state);
       if (state) {
           Log.d(LOGTAG, "A2DP connected, set button to speaker");
+          mSpeakerButton.setImageResource(R.drawable.btn_speaker);
       } else {
           Log.d(LOGTAG, "A2DP dis-connected, set button to earphone");
+          mSpeakerButton.setImageResource(R.drawable.btn_earphone);
       }
    }
    /** Scan related */
@@ -2639,6 +2754,12 @@ public class FMRadio extends Activity
             startActivity(stationListIntent);
          }
          mShowStationList = false;
+      }
+   };
+
+   Runnable mOnMute = new Runnable() {
+      public void run() {
+         setMuteModeButtonImage(true);
       }
    };
 
@@ -3105,6 +3226,7 @@ public class FMRadio extends Activity
       }
       public void onMute(boolean bMuted) {
          Log.d(LOGTAG, "mServiceCallbacks.onMute :" + bMuted);
+         mHandler.post(mOnMute);
       }
       public void onAudioUpdate(boolean bStereo) {
          if((bStereo) && (FmSharedPreferences.getAudioOutputMode())) {
@@ -3153,9 +3275,13 @@ public class FMRadio extends Activity
       }
       public void onFmAudioPathStarted() {
           Log.d(LOGTAG, "mServiceCallbacks.onFmAudioPathStarted:");
+          mSpeakerButton.setClickable(true);
+          mMuteButton.setClickable(true);
       }
       public void onFmAudioPathStopped() {
           Log.d(LOGTAG, "mServiceCallbacks.onFmAudioPathStopped:");
+          mSpeakerButton.setClickable(false);
+          mMuteButton.setClickable(false);
       }
       /* Not used in FmRadio */
       public void getSigThCb(int val, int status) {
