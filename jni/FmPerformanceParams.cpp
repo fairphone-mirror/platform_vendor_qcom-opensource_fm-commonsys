@@ -26,12 +26,12 @@
  * ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  */
 
-#include "FmPerformanceParams.h"
-#include "FmIoctlsInterface.h"
-
 #include <cstdio>
 #include <linux/videodev2.h>
 #include <utils/Log.h>
+
+#include "FmPerformanceParams.h"
+#include "FmIoctlsInterface.h"
 
 signed char FmPerformanceParams :: SetAfRmssiTh
 (
@@ -377,7 +377,6 @@ signed char FmPerformanceParams :: SetHybridSrchList
    struct v4l2_ext_control ext_ctl;
    struct v4l2_ext_controls v4l2_ctls;
    unsigned int freq;
-   signed char sinr;
    unsigned int size = 0;
    char *data = NULL;
    signed char ret = FM_FAILURE;
